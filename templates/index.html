@@ -32,14 +32,42 @@
                 <th>Category</th>
                 <th>Price</th>
                 <th>Qty</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody id="productTable"></tbody>
     </table>
+    <div id="pagination" class="mt-3"></div>
 </div>
 
 <script>
 const apiUrl = "/api/products/";
+
+function deleteProduct(id) {
+    if (!confirm("Are you sure you want to delete this product?")) return;
+
+    fetch(`/api/products/${id}/`, {
+        method: "DELETE"
+    })
+    .then(() => loadProducts());
+}
+
+let editingId = null;
+
+function editProduct(id) {
+    fetch(`/api/products/${id}/`)
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById("name").value = data.name;
+        document.getElementById("brand").value = data.brand;
+        document.getElementById("category").value = data.category;
+        document.getElementById("description").value = data.description;
+        document.getElementById("price").value = data.price;
+        document.getElementById("quantity").value = data.quantity;
+
+        editingId = id;
+    });
+}
 
 function loadProducts() {
     fetch(apiUrl)
@@ -49,34 +77,48 @@ function loadProducts() {
             const table = document.getElementById("productTable");
             table.innerHTML = "";
             products.forEach(p => {
-                table.innerHTML += `
-                    <tr>
-                        <td>${p.name}</td>
-                        <td>${p.brand}</td>
-                        <td>${p.category}</td>
-                        <td>$${p.price}</td>
-                        <td>${p.quantity}</td>
-                    </tr>
-                `;
-            });
+    table.innerHTML += `
+        <tr>
+            <td>${p.name}</td>
+            <td>${p.brand}</td>
+            <td>${p.category}</td>
+            <td>$${p.price}</td>
+            <td>${p.quantity}</td>
+            <td>
+                <button class="btn btn-sm btn-warning me-2"
+                    onclick="editProduct('${p.id}')">
+                    Edit
+                </button>
+                <button class="btn btn-sm btn-danger"
+                    onclick="deleteProduct('${p.id}')">
+                    Delete
+                </button>
+            </td>
+        </tr>
+    `;
+});
         });
 }
 
 document.getElementById("productForm").addEventListener("submit", function(e) {
     e.preventDefault();
-    document.getElementById("errorBox").innerHTML = "";
 
     const product = {
-    name: document.getElementById("name").value,
-    brand: document.getElementById("brand").value,
-    category: document.getElementById("category").value,
-    description: document.getElementById("description").value,
-    price: parseFloat(document.getElementById("price").value),
-    quantity: parseInt(document.getElementById("quantity").value)
+        name: document.getElementById("name").value,
+        brand: document.getElementById("brand").value,
+        category: document.getElementById("category").value,
+        description: document.getElementById("description").value,
+        price: parseFloat(document.getElementById("price").value),
+        quantity: parseInt(document.getElementById("quantity").value)
     };
 
-    fetch(apiUrl, {
-        method: "POST",
+    const method = editingId ? "PUT" : "POST";
+    const url = editingId
+        ? `/api/products/${editingId}/`
+        : "/api/products/";
+
+    fetch(url, {
+        method: method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(product)
     })
@@ -88,11 +130,67 @@ document.getElementById("productForm").addEventListener("submit", function(e) {
         } else {
             loadProducts();
             productForm.reset();
+            editingId = null;
         }
     });
 });
 
-loadProducts();
+let currentPage = 1;
+
+function loadProducts(page = 1) {
+    fetch(`/api/products/?page=${page}`)
+        .then(res => res.json())
+        .then(data => {
+            currentPage = page;
+
+            const products = data.results || data;
+            const table = document.getElementById("productTable");
+            table.innerHTML = "";
+
+            products.forEach(p => {
+                table.innerHTML += `
+                    <tr>
+                        <td>${p.name}</td>
+                        <td>${p.brand}</td>
+                        <td>${p.category}</td>
+                        <td>$${p.price}</td>
+                        <td>${p.quantity}</td>
+                        <td>
+                            <button class="btn btn-sm btn-warning me-2"
+                                onclick="editProduct('${p.id}')">Edit</button>
+                            <button class="btn btn-sm btn-danger"
+                                onclick="deleteProduct('${p.id}')">Delete</button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            renderPagination(data);
+        });
+}
+
+function renderPagination(data) {
+    const container = document.getElementById("pagination");
+    container.innerHTML = "";
+
+    if (data.previous) {
+        container.innerHTML += `
+            <button class="btn btn-outline-primary me-2"
+                onclick="loadProducts(${currentPage - 1})">
+                Previous
+            </button>
+        `;
+    }
+
+    if (data.next) {
+        container.innerHTML += `
+            <button class="btn btn-outline-primary"
+                onclick="loadProducts(${currentPage + 1})">
+                Next
+            </button>
+        `;
+    }
+}
 </script>
 
 </body>
